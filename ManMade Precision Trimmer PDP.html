@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ManMade Precision Trimmer — PDP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css?v=5" />
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+  // TWEAK DEFAULTS — persisted via host
+  window.__TWEAKS__ = /*EDITMODE-BEGIN*/{
+    "gold": "champagne",
+    "scale": "comfy",
+    "cPos": "after-b",
+    "founder": "none",
+    "jHead": "fear",
+    "showCopay": true,
+    "bundle": "single"
+  }/*EDITMODE-END*/;
+</script>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="components/shopify.jsx"></script>
+<script type="text/babel" src="components/catalog.jsx"></script>
+<script src="components/reviewGen.js"></script>
+<script type="text/babel" src="components/ui.jsx"></script>
+<script type="text/babel" src="components/topHalf.jsx"></script>
+<script type="text/babel" src="components/sectionsAE.jsx"></script>
+<script type="text/babel" src="components/reviewWall.jsx"></script>
+<script type="text/babel" src="components/sectionsFJ.jsx"></script>
+<script type="text/babel" src="components/chrome.jsx"></script>
+
+<script type="text/babel">
+const GOLD_MAP = {
+  warm:      { h: 68, c: 0.12, l: 0.62 },
+  deep:      { h: 58, c: 0.15, l: 0.55 },
+  champagne: { h: 85, c: 0.08, l: 0.72 },
+};
+
+function useCountdown(totalMinutes) {
+  const [remaining, setRemaining] = React.useState(totalMinutes * 60);
+  React.useEffect(() => {
+    const tick = () => setRemaining(r => (r <= 0 ? totalMinutes * 60 : r - 1));
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [totalMinutes]);
+  const h = Math.floor(remaining / 3600);
+  const m = Math.floor((remaining % 3600) / 60);
+  const s = remaining % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `00 : ${pad(h)} : ${pad(m)} : ${pad(s)}`;
+}
+
+function ViewportSwitcher({ viewport, setViewport }) {
+  const opts = [
+    { id: null,       label: 'Live' },
+    { id: 'mobile',   label: 'Mobile · 390' },
+    { id: 'tablet',   label: 'Tablet · 820' },
+    { id: 'desktop',  label: 'Desktop · 1400' },
+    { id: 'full',     label: 'Full' },
+  ];
+  return (
+    <div className="vp-switcher">
+      {opts.map(o => (
+        <button key={o.id || 'live'} data-active={viewport === o.id} onClick={() => setViewport(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function App() {
+  const [settings, setSettings] = React.useState(window.__TWEAKS__);
+  const [tweaksOpen, setTweaksOpen] = React.useState(false);
+  const [cartOpen, setCartOpen] = React.useState(false);
+  const [activeThumb, setActiveThumb] = React.useState(0);
+  const [viewport, setViewport] = React.useState(null);
+
+  const isInPreviewFrame = new URLSearchParams(window.location.search).get('noVp') === '1';
+
+  // Apply tokens
+  React.useEffect(() => {
+    const g = GOLD_MAP[settings.gold] || GOLD_MAP.warm;
+    document.documentElement.style.setProperty('--gold-h', g.h);
+    document.documentElement.style.setProperty('--gold-c', g.c);
+    document.documentElement.style.setProperty('--gold-l', g.l);
+    document.documentElement.setAttribute('data-scale', settings.scale);
+    document.documentElement.setAttribute('data-founder', settings.founder);
+  }, [settings]);
+
+  // Edit-mode protocol
+  React.useEffect(() => {
+    const handler = (e) => {
+      if (!e.data || typeof e.data !== 'object') return;
+      if (e.data.type === '__activate_edit_mode')   setTweaksOpen(true);
+      if (e.data.type === '__deactivate_edit_mode') setTweaksOpen(false);
+    };
+    window.addEventListener('message', handler);
+    if (!isInPreviewFrame) window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+    return () => window.removeEventListener('message', handler);
+  }, [isInPreviewFrame]);
+
+  // Persist tweaks to host + localStorage
+  React.useEffect(() => {
+    if (!isInPreviewFrame) window.parent.postMessage({ type: '__edit_mode_set_keys', edits: settings }, '*');
+  }, [settings, isInPreviewFrame]);
+
+  const timer = useCountdown(325);
+  const kitPrice = 64.99;
+  const openCart = () => setCartOpen(true);
+
+  // Expose cart-open back-door for window.MM API
+  React.useEffect(() => {
+    window.__mmOpenCart = () => setCartOpen(true);
+    return () => { window.__mmOpenCart = null; };
+  }, []);
+
+  // When viewport preview is active AND we are the top frame, render the iframed preview shell.
+  if (viewport && !isInPreviewFrame) {
+    const widthMap = { mobile: 390, tablet: 820, desktop: 1400, full: '100%' };
+    const w = widthMap[viewport] || '100%';
+    return (
+      <>
+        <div style={{
+          position: 'fixed', inset: 0, background: '#1a1a18',
+          display: 'flex', flexDirection: 'column', zIndex: 1
+        }}>
+          <div style={{ height: 56 }} />
+          <div style={{ flex: 1, display: 'grid', placeItems: 'start center', overflow: 'auto', padding: '0 0 24px' }}>
+            <iframe
+              src={`?noVp=1`}
+              style={{
+                width: typeof w === 'number' ? w : '100%',
+                maxWidth: '100%',
+                height: 'calc(100vh - 80px)',
+                border: 'none',
+                background: 'var(--bg)',
+                borderRadius: 8,
+                boxShadow: '0 0 0 1px rgba(255,255,255,0.08)',
+                display: 'block'
+              }}
+            />
+          </div>
+        </div>
+        <TweaksPanel open={tweaksOpen} onClose={() => setTweaksOpen(false)}
+                     settings={settings} setSettings={setSettings}
+                     viewport={viewport} setViewport={setViewport} />
+        <ViewportSwitcher viewport={viewport} setViewport={setViewport} />
+      </>
+    );
+  }
+
+  const SectionCEl = <SectionC key="c" />;
+  const SectionBEl = <SectionB key="b" onAtcClick={openCart} />;
+
+  return (
+    <>
+      <PromoBar timer={timer} />
+      <Nav onAtcClick={openCart} />
+
+      <div className="hero">
+        <div className="wrap">
+          <div className="hero__grid">
+            <HeroGallery activeThumb={activeThumb} setActiveThumb={setActiveThumb} />
+            <Buybox setCartOpen={setCartOpen} bundleMode={settings.bundle} />
+          </div>
+        </div>
+      </div>
+
+      <CredibilityBand />
+
+      <ReviewWall />
+
+      <SectionA />
+
+      {settings.cPos === 'before-b' ? [SectionCEl, SectionBEl] : [SectionBEl, SectionCEl]}
+
+      <SectionD />
+      <SectionE />
+      <SectionF onAtcClick={openCart} founderTreatment={settings.founder} />
+      <SectionG showCopay={settings.showCopay} />
+      <SectionH />
+      <SectionI />
+      <SectionJ onAtcClick={openCart} headline={settings.jHead} />
+
+      <Footer />
+
+      <StickyAtc product={PRODUCTS.trimmer} onClick={openCart} />
+
+      <CartModal open={cartOpen} onClose={() => setCartOpen(false)} primaryProduct={PRODUCTS.trimmer} />
+      {!isInPreviewFrame && (
+        <>
+          <TweaksPanel open={tweaksOpen} onClose={() => setTweaksOpen(false)}
+                       settings={settings} setSettings={setSettings}
+                       viewport={viewport} setViewport={setViewport} />
+          <ViewportSwitcher viewport={viewport} setViewport={setViewport} />
+        </>
+      )}
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
